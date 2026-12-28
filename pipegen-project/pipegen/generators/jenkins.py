@@ -26,7 +26,7 @@ def _stage(name, commands, image=None, when=None, gate=None, wrap=None) -> str:
 
 def render(s: PipelineSpec) -> str:
     stages = [_stage("Unit tests", c.install(s) + c.test(s) or ["echo no tests"], image=c.image(s)),
-              _stage("SAST - Semgrep", [c.SEMGREP], image=c.SEMGREP_IMAGE)]
+              _stage("SAST - Semgrep", [f'docker run --rm -v "$PWD:/src" -w /src {c.SEMGREP_IMAGE} {c.SEMGREP}'])]
 
     if s.sca_tool == "snyk":
         if s.secrets_backend == "vault":
