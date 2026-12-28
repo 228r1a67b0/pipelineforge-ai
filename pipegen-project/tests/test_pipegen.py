@@ -148,3 +148,40 @@ def test_approval_is_bound_to_the_reviewed_file():
     made = client.post("/api/chat", json={"message": "GitHub Actions node, CI only, no snyk"}).get_json()
     r = client.post("/api/pr", json={"session": made["session"], "sha256": "different"})
     assert r.status_code == 409
+
+
+def test_opt_out_survives_a_model_miss(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "test")
+    monkeypatch.setattr("pipegen.llm.structured_model",
+                        lambda: _FakeModel({"platform": "github", "language": "node", "deploy_target": "none"}))
+    reply = Agent().chat("GitHub Actions for node, CI only, I have no Snyk account")
+    assert reply["spec"]["sca_tool"] == "trivy" and "snyk" not in reply["content"].lower()
+
+
+@pytest.mark.parametrize("model_reply", [{}, {"deploy_target": "eks"}])
+def test_ci_only_answer_survives_a_model_miss(monkeypatch, model_reply):
+    agent = Agent("sample-app")
+    assert agent.chat("GitHub Actions pipeline")["questions"]
+    monkeypatch.setenv("GEMINI_API_KEY", "test")
+    monkeypatch.setattr("pipegen.llm.structured_model", lambda: _FakeModel(model_reply))
+    reply = agent.chat("CI only")
+    assert not reply["questions"] and reply["spec"]["deploy_target"] == "none"
+
+
+@pytest.mark.parametrize("language", ["node", "python", "java", "golang"])
+def test_every_github_action_is_pinned_to_a_commit(language):
+    import re
+    text = Agent().chat(f"GitHub Actions pipeline for {language} with docker, deploy to EKS staging")["content"]
+    refs = re.findall(r"uses: \S+@(\S+)", text)
+    assert refs and all(re.fullmatch(r"[0-9a-f]{40}", ref) for ref in refs)
+
+
+@pytest.mark.parametrize("text,expected", [
+    ("CI only, use Trivy", "trivy"),
+    ("Trivy instead of Snyk", "trivy"),
+    ("use Trivy for container scanning", None),
+    ("use Snyk and scan the image with Trivy", None),
+])
+def test_choosing_the_dependency_scanner(text, expected):
+    from pipegen.parser import rule_parse
+    assert rule_parse(text).get("sca_tool") == expected
