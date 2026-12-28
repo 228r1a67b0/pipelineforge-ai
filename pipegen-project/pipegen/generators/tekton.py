@@ -33,7 +33,7 @@ def render(s: PipelineSpec) -> str:
         'git clone "$(params.repo-url)" .', 'git checkout "$(params.revision)"'])])
     tasks = [clone,
              _task("unit-test", [_step("test", c.image(s), c.install(s) + c.test(s) or ["echo no tests"])], ["clone"]),
-             _task("sast", [_step("semgrep", c.SEMGREP_IMAGE, [c.SEMGREP])], ["clone"])]
+             _task("sast", [_step("semgrep", c.SEMGREP_IMAGE, [c.SEMGREP_LINK_SRC, c.SEMGREP])], ["clone"])]
 
     if s.sca_tool == "snyk":
         env, commands = [], []

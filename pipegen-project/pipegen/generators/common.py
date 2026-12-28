@@ -7,6 +7,8 @@ TRIVY_IMAGE = "aquasec/trivy:0.69.3"
 TRIVY_ACTION = "aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25"  # v0.36.0
 SEMGREP_IMAGE = "semgrep/semgrep"
 SEMGREP = "semgrep scan --config p/default --error"
+# Inside the Semgrep image (GitLab, Tekton) the code is not in /src, so point /src at it.
+SEMGREP_LINK_SRC = '[ "$PWD" = /src ] || { rmdir /src 2>/dev/null || true; ln -sfn "$PWD" /src; }'
 TRIVY_FS = "fs --scanners vuln --severity HIGH,CRITICAL --exit-code 1 ."
 TRIVY_IMG = "image --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1"
 
@@ -25,12 +27,21 @@ def install(s: PipelineSpec) -> list[str]:
     return []  # Maven and Gradle resolve dependencies while testing
 
 
+def build(s: PipelineSpec) -> list[str]:
+    """Front-end frameworks need a production build as well as tests."""
+    if s.language != "node" or s.framework not in ("next", "react"):
+        return []
+    return [{"yarn": "yarn run build", "pnpm": "pnpm run --if-present build"}.get(
+        s.package_manager, "npm run build --if-present")]
+
+
 def test(s: PipelineSpec) -> list[str]:
     if not s.run_tests:
-        return []
-    return [{
+        return build(s)
+    python = "python manage.py test" if s.framework == "django" else "python -m pytest"
+    return build(s) + [{
         "node": f"{s.package_manager} test",
-        "python": "python -m pytest",
+        "python": python,
         "java": "mvn -B verify" if s.package_manager == "maven" else "./gradlew test",
         "go": "go test ./...",
     }[s.language]]

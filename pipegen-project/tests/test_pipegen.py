@@ -185,3 +185,18 @@ def test_every_github_action_is_pinned_to_a_commit(language):
 def test_choosing_the_dependency_scanner(text, expected):
     from pipegen.parser import rule_parse
     assert rule_parse(text).get("sca_tool") == expected
+
+
+def test_framework_changes_the_commands():
+    from pipegen.generators import common
+    react = PipelineSpec(language="node", framework="react", package_manager="npm")
+    assert common.test(react) == ["npm run build --if-present", "npm test"]
+    assert common.test(PipelineSpec(language="node", framework="express", package_manager="npm")) == ["npm test"]
+    django = PipelineSpec(language="python", framework="django", package_manager="pip")
+    assert common.test(django) == ["python manage.py test"]
+
+
+@pytest.mark.parametrize("platform", ["gitlab", "tekton"])
+def test_semgrep_can_see_the_code(platform):
+    r = Agent(None).chat(f"{platform} pipeline for a Node.js app, CI only")
+    assert "ln -sfn" in r["content"] and r["valid"]

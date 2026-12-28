@@ -14,7 +14,7 @@ def render(s: PipelineSpec) -> str:
 
     test_script = c.install(s) + c.test(s)
     doc["unit-test"] = {"stage": "test", "image": c.image(s), "script": test_script or ["echo 'no tests'"]}
-    doc["sast-semgrep"] = {"stage": "security", "image": c.SEMGREP_IMAGE, "script": [c.SEMGREP]}
+    doc["sast-semgrep"] = {"stage": "security", "image": c.SEMGREP_IMAGE, "script": [c.SEMGREP_LINK_SRC, c.SEMGREP]}
 
     trivy_image = {"name": c.TRIVY_IMAGE, "entrypoint": [""]}
     vault = {"id_tokens": {"VAULT_ID_TOKEN": {"aud": "$VAULT_ADDR"}},
