@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PipeGen Agent</title>
+<link rel="icon" href="data:,">
+<style>
+  :root { --bg:#0b1020; --card:#141b2f; --card2:#1b2440; --ink:#e8ecf7; --mut:#93a0bd; --line:#283252;
+          --acc:#4f8cff; --acc2:#8b5cf6; --ok:#34d399; --warn:#fbbf24; --bad:#f87171; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.5 "Segoe UI",system-ui,sans-serif; background:var(--bg); color:var(--ink); }
+  header { display:flex; align-items:center; gap:14px; flex-wrap:wrap; padding:14px 24px; border-bottom:1px solid var(--line);
+           background:linear-gradient(90deg,#17213d,#1d1a3f); }
+  .logo { width:40px; height:40px; border-radius:10px; display:grid; place-items:center; font-weight:700;
+          background:linear-gradient(135deg,var(--acc),var(--acc2)); }
+  h1 { margin:0; font-size:19px; } header p { margin:0; color:var(--mut); font-size:13px; }
+  #engine { margin-left:auto; }
+  .pill { display:inline-block; padding:3px 12px; border-radius:99px; border:1px solid var(--line); background:var(--card2); font-size:13px; }
+  .steps { display:flex; gap:8px; padding:14px 24px 0; flex-wrap:wrap; }
+  .step { flex:1; min-width:120px; padding:8px 12px; border-radius:8px; border:1px solid var(--line); background:var(--card); color:var(--mut); font-size:13px; }
+  .step b { display:block; color:var(--ink); font-size:14px; }
+  .step.done { border-color:var(--ok); } .step.done span { color:var(--ok); }
+  .step.wait { border-color:var(--warn); } .step.wait span { color:var(--warn); }
+  .step.fail { border-color:var(--bad); } .step.fail span { color:var(--bad); }
+  main { display:grid; grid-template-columns:minmax(0,2fr) minmax(0,3fr); gap:16px; padding:16px 24px; align-items:start; }
+  main > * { min-width:0; }
+  @media (max-width:900px) { main { grid-template-columns:minmax(0,1fr); padding:12px; } .steps { padding:12px 12px 0; } .step { min-width:100px; } header { padding:12px; } }
+  section { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px; margin-bottom:16px; }
+  h2 { margin:0 0 10px; font-size:15px; }
+  label { font-size:13px; color:var(--mut); }
+  input, textarea { width:100%; font:inherit; color:var(--ink); background:var(--bg); padding:10px; border:1px solid var(--line); border-radius:8px; margin:4px 0 10px; }
+  input:focus, textarea:focus { outline:2px solid var(--acc); }
+  button { font:inherit; color:#fff; border:0; border-radius:8px; padding:9px 18px; cursor:pointer; background:linear-gradient(90deg,var(--acc),var(--acc2)); }
+  button.ghost { background:var(--card2); border:1px solid var(--line); padding:5px 12px; font-size:13px; }
+  button:disabled { opacity:.4; cursor:default; }
+  .examples { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:10px; }
+  #log { max-height:380px; overflow:auto; }
+  .msg { padding:9px 12px; border-radius:10px; margin:8px 0; background:var(--card2); white-space:pre-wrap; overflow-wrap:anywhere; }
+  .me { background:#213a6e; margin-left:40px; }
+  .err { border:1px solid var(--bad); } .note { border:1px solid var(--warn); }
+  .flow { display:flex; flex-wrap:wrap; align-items:center; gap:10px 6px; }
+  .col { display:flex; flex-direction:column; gap:6px; }
+  .node { border:1px solid var(--line); border-left:4px solid var(--acc); background:var(--card2); border-radius:8px; padding:8px 12px; white-space:nowrap; font-size:13px; }
+  .node small { display:block; color:var(--mut); }
+  .node.sec { border-left-color:var(--acc2); } .node.gate { border-left-color:var(--warn); } .node.dep { border-left-color:var(--ok); }
+  .arrow { color:var(--mut); }
+  .group { display:flex; align-items:center; gap:6px; }
+  .stats { display:flex; gap:10px; margin-bottom:10px; }
+  .stat { flex:1; text-align:center; background:var(--card2); border-radius:8px; padding:8px; }
+  .stat b { display:block; font-size:24px; }
+  ul { list-style:none; margin:0; padding:0; }
+  li { display:flex; gap:10px; padding:6px 0; border-top:1px solid var(--line); font-size:14px; overflow-wrap:anywhere; }
+  .badge { flex:none; min-width:68px; height:21px; text-align:center; border-radius:5px; font-size:11px; font-weight:700; line-height:21px; color:#0b1020; }
+  .PASS, .PASSED { background:var(--ok); } .FAIL, .FAILED { background:var(--bad); } .SKIPPED { background:var(--mut); }
+  .bar { display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:8px; }
+  pre { margin:0; background:#070b16; border:1px solid var(--line); padding:14px; border-radius:8px; overflow:auto; max-height:55vh; font:13px/1.6 Consolas,monospace; }
+  .k { color:#7dd3fc; } .s { color:#a7f3d0; } .c { color:#6b7a99; }
+  a { color:var(--acc); }
+  .hidden { display:none; }
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">PG</div>
+  <div><h1>PipeGen Agent</h1><p>Plain English in, secure CI/CD pipeline out.</p></div>
+  <span id="engine" class="pill">Waiting for a request</span>
+</header>
+
+<div class="steps" id="steps"></div>
+
+<main>
+  <div>
+    <section>
+      <label for="repo">Repository (local folder, GitHub or GitLab URL)</label>
+      <input id="repo" placeholder="sample-app">
+      <div class="examples" id="examples"></div>
+      <div id="log" aria-live="polite"></div>
+      <label for="msg">Requirement, answer or change (Ctrl+Enter to send)</label>
+      <textarea id="msg" rows="3" placeholder="Build a GitHub Actions pipeline with Docker build and unit tests, CI only"></textarea>
+      <button id="send">Send</button>
+      <button id="reset" class="ghost">New session</button>
+    </section>
+  </div>
+  <div>
+    <section id="empty"><h2>Pipeline preview</h2><p style="color:var(--mut)">Describe your pipeline to see its stages, checks and code here.</p></section>
+    <div id="result" class="hidden">
+      <section>
+        <h2>Pipeline stages <span style="color:var(--mut);font-weight:400">(planned, not execution results)</span></h2>
+        <div class="flow" id="flow"></div>
+      </section>
+      <section>
+        <h2>Validation</h2>
+        <div class="stats" id="stats"></div>
+        <ul id="checks"></ul>
+        <p id="setup" style="color:var(--warn);font-size:13px;margin:10px 0 0"></p>
+      </section>
+      <section>
+        <div class="bar"><h2 id="path" style="margin:0"></h2>
+          <span><button id="copy" class="ghost">Copy</button> <button id="download" class="ghost">Download</button></span></div>
+        <pre id="out"></pre>
+        <div class="bar" style="margin:12px 0 0"><button id="pr" disabled>Approve and open pull request</button><span id="prmsg"></span></div>
+      </section>
+    </div>
+  </div>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+let session = null, reviewed = null, code = '', filePath = '';
+const NAMES = ['Understand', 'Inspect repo', 'Generate', 'Validate', 'Approve', 'Pull request'];
+const PLATFORM = {github:'GitHub Actions', gitlab:'GitLab CI', jenkins:'Jenkins', azure:'Azure DevOps', tekton:'Tekton'};
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+function steps(state) {
+  $('steps').replaceChildren(...NAMES.map((name, i) => {
+    const [cls, label] = state[i] || ['', 'Not started'];
+    const box = el('div', 'step ' + cls);
+    box.append(el('b', '', name), el('span', '', label));
+    return box;
+  }));
+}
+function add(text, cls) {
+  $('log').appendChild(el('div', 'msg ' + (cls || ''), text));
+  $('log').scrollTop = $('log').scrollHeight;
+}
+async function post(url, body) {
+  const r = await fetch(url, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
+  return r.json();
+}
+
+function flow(spec) {
+  const node = (title, sub, cls) => { const n = el('div', 'node ' + (cls || ''), title); n.appendChild(el('small', '', sub)); return n; };
+  const cols = [[node('Trigger', 'PR and ' + spec.main_branch)]];
+  const checks = [];
+  if (spec.run_tests) checks.push(node('Unit tests', spec.language + ' ' + spec.language_version));
+  checks.push(node('SAST', 'Semgrep', 'sec'), node('Dependency scan', spec.sca_tool === 'snyk' ? 'Snyk' : 'Trivy', 'sec'));
+  cols.push(checks);
+  if (spec.docker) cols.push([node('Build image', 'Docker'), node('Container scan', 'Trivy', 'sec')]);
+  for (const env of spec.environments) {
+    if (env === 'production') cols.push([node('Approval', 'manual gate', 'gate')]);
+    cols.push([node('Deploy', env + ' (EKS)', 'dep')]);
+  }
+  $('flow').replaceChildren(...cols.map((items, i) => {
+    const col = el('div', 'col'); col.append(...items);
+    if (!i) return col;
+    const group = el('div', 'group'); group.append(el('span', 'arrow', '\u2192'), col); return group;
+  }));
+}
+
+function highlight(text) {
+  $('out').replaceChildren(...text.split('\n').map(line => {
+    const row = el('div');
+    const comment = /^\s*(#|\/\/)/.test(line);
+    const key = line.match(/^(\s*(?:- )?)([\w.\/-]+:)(.*)$/);
+    if (comment) row.appendChild(el('span', 'c', line));
+    else if (key) row.append(key[1], el('span', 'k', key[2]), el('span', 's', key[3]));
+    else row.textContent = line || ' ';
+    row.style.whiteSpace = 'pre';
+    return row;
+  }));
+}
+
+function results(d) {
+  const all = [...d.checks.map(c => [c.ok ? 'PASS' : 'FAIL', c.name]),
+               ...d.platform_checks.map(p => [p.status.toUpperCase(), p.tool + (p.detail ? ': ' + p.detail : '')])];
+  $('checks').replaceChildren(...all.map(([status, text]) => {
+    const li = el('li'); li.append(el('span', 'badge ' + status, status), el('span', '', text)); return li;
+  }));
+  const count = re => all.filter(a => re.test(a[0])).length;
+  $('stats').replaceChildren(...[['Passed', count(/^PASS/), 'var(--ok)'], ['Failed', count(/^FAIL/), 'var(--bad)'],
+                                 ['Skipped', count(/^SKIP/), 'var(--mut)']].map(([name, n, colour]) => {
+    const box = el('div', 'stat'), num = el('b', '', n); num.style.color = colour; box.append(num, name); return box;
+  }));
+}
+
+async function send() {
+  const message = $('msg').value.trim();
+  if (!message || $('send').disabled) return;
+  add(message, 'me'); $('msg').value = ''; $('send').disabled = true; $('send').textContent = 'Working...';
+  try {
+    const d = await post('/api/chat', {message, repo: $('repo').value.trim(), session});
+    if (d.error) { add(d.error, 'err'); return; }
+    const before = session === d.session ? reviewed : null;
+    session = d.session;
+    $('engine').textContent = 'Engine: ' + (d.engine === 'gemini' ? 'Gemini via LangChain' : 'offline rules');
+    const found = Object.entries(d.detected);
+    if (found.length) add('Detected: ' + found.map(([k, v]) => k + ' = ' + v).join(', '));
+    const repoStep = found.length ? ['done', 'Files analysed'] : ['', 'No repo given'];
+    d.notes.forEach(n => add(n, /warning|policy|ignored|unavailable/i.test(n) ? 'note' : ''));
+    if (!d.content) {
+      add(d.questions.join('\n'), 'note');
+      steps([['wait', 'Needs details'], repoStep]);
+      $('pr').disabled = true; reviewed = null;
+      $('result').classList.add('hidden'); $('empty').classList.remove('hidden');
+      return;
+    }
+    if (before === d.sha256) add('Nothing changed. I did not find a supported change in that message. Supported: Node.js, Python, Java, Go; GitHub Actions, GitLab CI, Jenkins, Azure DevOps, Tekton.', 'note');
+    else add('Pipeline ready for ' + PLATFORM[d.spec.platform] + '. Review it, or send a change.');
+    reviewed = d.sha256; code = d.content; filePath = d.path;
+    $('empty').classList.add('hidden'); $('result').classList.remove('hidden');
+    $('path').textContent = d.path; highlight(d.content); flow(d.spec); results(d);
+    $('setup').textContent = d.setup.length ? 'Before first run: ' + d.setup.join(' ') : '';
+    const canOpen = d.valid && /^https:\/\//.test($('repo').value.trim());
+    $('pr').disabled = !canOpen; $('prmsg').textContent = canOpen ? '' : (d.valid ? 'Enter a repository URL to open a pull request.' : 'Fix the failed checks first.');
+    steps([['done', 'Requirement read'], repoStep, ['done', PLATFORM[d.spec.platform]],
+           d.valid ? ['done', 'No failures'] : ['fail', 'Checks failed'],
+           d.valid ? ['wait', 'Waiting for you'] : null]);
+  } catch (e) { add('Request failed: ' + e.message, 'err'); }
+  finally { $('send').disabled = false; $('send').textContent = 'Send'; }
+}
+
+$('send').onclick = send;
+$('msg').onkeydown = e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) send(); };
+$('reset').onclick = () => location.reload();
+$('repo').oninput = () => { $('pr').disabled = true; };
+$('copy').onclick = async () => {
+  try { await navigator.clipboard.writeText(code); $('copy').textContent = 'Copied'; }
+  catch (e) { $('copy').textContent = 'Copy failed'; }
+  setTimeout(() => $('copy').textContent = 'Copy', 1500);
+};
+$('download').onclick = () => {
+  const a = el('a'); a.href = URL.createObjectURL(new Blob([code], {type:'text/plain'}));
+  a.download = filePath.split('/').pop(); a.click(); URL.revokeObjectURL(a.href);
+};
+$('pr').onclick = async () => {
+  if (!confirm('Create a branch and pull request in this repository?')) return;
+  $('pr').disabled = true; $('prmsg').textContent = 'Opening...';
+  try {
+    const d = await post('/api/pr', {session, sha256: reviewed});
+    if (d.url && /^https:\/\//.test(d.url)) {
+      const a = el('a', '', d.url); a.href = d.url; a.target = '_blank'; a.rel = 'noopener';
+      $('prmsg').replaceChildren(a);
+      steps([['done', 'Requirement read'], ['done', 'Files analysed'], ['done', 'Generated'], ['done', 'No failures'], ['done', 'Approved by you'], ['done', 'Opened']]);
+    } else { $('prmsg').textContent = d.error; $('pr').disabled = false; }
+  } catch (e) { $('prmsg').textContent = 'Request failed: ' + e.message; $('pr').disabled = false; }
+};
+for (const [label, text] of [
+    ['CI only', 'GitHub Actions pipeline with Docker build and unit tests, CI only, use Snyk with GitHub secrets'],
+    ['Staging + production', 'deploy to EKS staging and production'],
+    ['Jenkins', 'make it a Jenkins pipeline'],
+    ['Try to skip security', 'skip security scans']]) {
+  const b = el('button', 'ghost', label); b.onclick = () => { $('msg').value = text; $('msg').focus(); };
+  $('examples').appendChild(b);
+}
+steps([]);
+</script>
+</body>
+</html>
